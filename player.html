@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anymovie Player - Watch Now</title>
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Inter:wght@300;400;500;600;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+    
+    <style>
+        :root {
+            --netflix-red: #E50914;
+            --netflix-dark: #141414;
+            --netflix-gray: #564D4D;
+        }
+        
+        body {
+            background-color: var(--netflix-dark);
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+        
+        .video-container {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            background: #000;
+        }
+        
+        .video-iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        
+        .video-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.7) 0%, transparent 20%, transparent 80%, rgba(0,0,0,0.7) 100%);
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .video-controls {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(to top, rgba(0,0,0,0.9), transparent);
+            padding: 30px;
+            transform: translateY(100%);
+            transition: transform 0.3s ease;
+            pointer-events: all;
+            z-index: 20;
+        }
+        
+        .video-container:hover .video-controls {
+            transform: translateY(0);
+        }
+        
+        .control-button {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-right: 10px;
+        }
+        
+        .control-button:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.05);
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 2px;
+            margin: 10px 0;
+            cursor: pointer;
+            position: relative;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: var(--netflix-red);
+            border-radius: 2px;
+            width: 0%;
+            transition: width 0.1s ease;
+        }
+        
+        .movie-info-panel {
+            position: absolute;
+            top: 0;
+            right: -400px;
+            width: 400px;
+            height: 100vh;
+            background: rgba(20, 20, 20, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 30px;
+            transition: right 0.3s ease;
+            z-index: 30;
+            overflow-y: auto;
+        }
+        
+        .movie-info-panel.active {
+            right: 0;
+        }
+        
+        .nav-blur {
+            backdrop-filter: blur(10px);
+            background: rgba(20, 20, 20, 0.9);
+        }
+        
+        .related-movies {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .related-movie {
+            cursor: pointer;
+            transition: transform 0.2s;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        .related-movie:hover {
+            transform: scale(1.05);
+        }
+        
+        .loading-spinner {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top: 3px solid var(--netflix-red);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            z-index: 15;
+        }
+        
+        @keyframes spin {
+            0% { transform: translate(-50%, -50%) rotate(0deg); }
+            100% { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+        
+        .error-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: white;
+            z-index: 15;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 30px;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="fixed top-0 w-full z-50 nav-blur transition-all duration-300">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-8">
+                    <h1 class="text-2xl font-bold text-red-500 cursor-pointer" style="font-family: 'Bebas Neue', sans-serif;" onclick="goHome()">ANYMOVIE</h1>
+                    <div class="hidden md:flex space-x-6">
+                        <a href="index.html" class="text-white hover:text-red-500 transition-colors">Home</a>
+                        <a href="index.html#movies" class="text-white hover:text-red-500 transition-colors">Movies</a>
+                        <a href="index.html#tv-shows" class="text-white hover:text-red-500 transition-colors">TV Shows</a>
+                    </div>
+                </div>
+                
+                <div class="flex items-center space-x-4">
+                    <button id="infoToggle" class="bg-gray-700 hover:bg-gray-600 text-white px-4 py-2 rounded-lg transition-colors">
+                        Movie Info
+                    </button>
+                    <button id="downloadMovieBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors">
+                        📥 Download
+                    </button>
+                    <button onclick="goHome()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition-colors">
+                        Back to Browse
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Video Player Container -->
+    <div class="video-container">
+        <!-- Loading Spinner -->
+        <div id="loadingSpinner" class="loading-spinner"></div>
+        
+        <!-- Error Message -->
+        <div id="errorMessage" class="error-message" style="display: none;">
+            <h3 class="text-xl font-bold mb-4">Video Loading Error</h3>
+            <p class="mb-4">Unable to load the video. This might be due to:</p>
+            <ul class="text-left mb-6 space-y-2">
+                <li>• Video source temporarily unavailable</li>
+                <li>• Network connectivity issues</li>
+                <li>• Embed URL restrictions</li>
+            </ul>
+            <button onclick="goHome()" class="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg transition-colors">
+                Back to Home
+            </button>
+        </div>
+        
+        <!-- Video Overlay -->
+        <div class="video-overlay"></div>
+        
+        <!-- Video Iframe -->
+        <iframe id="videoIframe" class="video-iframe" allowfullscreen allow="autoplay; encrypted-media"></iframe>
+        
+        <!-- Video Controls -->
+        <div class="video-controls">
+            <div class="progress-bar" id="progressBar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <button id="playPauseBtn" class="control-button">
+                        <span id="playPauseIcon">▶</span>
+                    </button>
+                    <button id="volumeBtn" class="control-button">
+                        <span id="volumeIcon">🔊</span>
+                    </button>
+                    <span id="timeDisplay" class="text-white text-sm">0:00 / 0:00</span>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button id="fullscreenBtn" class="control-button">
+                        <span>⛶</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Movie Info Panel -->
+    <div id="movieInfoPanel" class="movie-info-panel">
+        <div class="mb-6">
+            <button onclick="toggleInfoPanel()" class="text-white text-2xl float-right">&times;</button>
+            <h2 id="movieTitle" class="text-3xl font-bold text-white mb-2" style="font-family: 'Playfair Display', serif;"></h2>
+            <div class="flex items-center space-x-4 mb-4">
+                <span id="movieRating" class="text-yellow-400">★ 0.0</span>
+                <span id="movieYear" class="text-gray-300">2024</span>
+                <span id="movieDuration" class="text-gray-300">0h 0m</span>
+            </div>
+            <p id="movieDescription" class="text-gray-300 mb-4"></p>
+            <div id="movieGenres" class="flex flex-wrap gap-2 mb-6">
+                <!-- Genre tags will be populated here -->
+            </div>
+        </div>
+        
+        <div class="mb-6">
+            <h3 class="text-xl font-bold text-white mb-4">Related Movies</h3>
+            <div id="relatedMovies" class="related-movies">
+                <!-- Related movies will be populated here -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let currentMovie = null;
+        let isPlaying = false;
+        let isMuted = false;
+        let currentTime = 0;
+        let duration = 0;
+        let allMovies = [];
+
+        // Initialize player
+        document.addEventListener('DOMContentLoaded', function() {
+            initializePlayer();
+        });
+
+        function initializePlayer() {
+            // Load movies data
+            loadMoviesData();
+            
+            // Get current movie from localStorage
+            const storedMovie = localStorage.getItem('current_movie');
+            if (storedMovie) {
+                currentMovie = JSON.parse(storedMovie);
+                loadMovie(currentMovie);
+            } else {
+                // Fallback to first movie if no current movie
+                if (allMovies.length > 0) {
+                    currentMovie = allMovies[0];
+                    loadMovie(currentMovie);
+                }
+            }
+            
+            setupPlayerControls();
+            hideLoading();
+        }
+
+        function loadMoviesData() {
+            // Try to load from localStorage first
+            const storedMovies = localStorage.getItem('anymovie_database');
+            if (storedMovies) {
+                allMovies = JSON.parse(storedMovies);
+            } else {
+                // Fallback to default movies if no stored data
+                allMovies = getDefaultMovies();
+            }
+        }
+
+        function getDefaultMovies() {
+            return [
+                {
+                    id: 1,
+                    title: "Welcome",
+                    description: "A thrilling welcome to the Anymovie platform with exclusive content and previews.",
+                    coverImage: "./resources/movie-posters/family_man.jpg",
+                    embedUrl: "https://dintezuvio.com/embed/la96qke5mit5",
+                    category: "featured",
+                    type: "movie",
+                    rating: 4.8,
+                    year: 2024,
+                    duration: "2h 15m",
+                    genre: ["Thriller", "Action"]
+                },
+                {
+                    id: 9,
+                    title: "Stranger Things",
+                    description: "When a young boy disappears, his mother, a police chief and his friends must confront terrifying supernatural forces.",
+                    coverImage: "./resources/movie-posters/primitive_war.jpg",
+                    embedUrl: "https://dintezuvio.com/embed/hpow0ir439f7",
+                    category: "popular",
+                    type: "tv",
+                    rating: 4.9,
+                    year: 2022,
+                    duration: "4 seasons",
+                    genre: ["Sci-Fi", "Horror", "Drama"]
+                },
+                {
+                    id: 10,
+                    title: "Predator: Badlands",
+                    description: "The ultimate hunter returns in this thrilling installment of the legendary franchise.",
+                    coverImage: "./resources/movie-posters/predator_badlands.jpg",
+                    embedUrl: "https://dintezuvio.com/embed/3searyff87wf",
+                    category: "popular",
+                    type: "movie",
+                    rating: 4.3,
+                    year: 2024,
+                    duration: "2h 10m",
+                    genre: ["Action", "Sci-Fi", "Thriller"]
+                }
+            ];
+        }
+
+        function loadMovie(movie) {
+            if (!movie) return;
+            
+            // Update movie info panel
+            document.getElementById('movieTitle').textContent = movie.title;
+            document.getElementById('movieRating').textContent = `★ ${movie.rating}`;
+            document.getElementById('movieYear').textContent = movie.year;
+            document.getElementById('movieDuration').textContent = movie.duration;
+            document.getElementById('movieDescription').textContent = movie.description;
+            
+            // Update genres
+            const genresContainer = document.getElementById('movieGenres');
+            genresContainer.innerHTML = movie.genre.map(genre => 
+                `<span class="bg-gray-700 text-white px-3 py-1 rounded-full text-sm">${genre}</span>`
+            ).join('');
+            
+            // Load video iframe
+            const videoIframe = document.getElementById('videoIframe');
+            if (movie.embedUrl) {
+                videoIframe.src = movie.embedUrl;
+                
+                // Setup iframe error handling
+                videoIframe.onload = function() {
+                    hideLoading();
+                };
+                
+                videoIframe.onerror = function() {
+                    showError();
+                };
+            } else {
+                showError();
+            }
+            
+            // Load related movies
+            loadRelatedMovies(movie);
+            
+            // Update page title
+            document.title = `${movie.title} - Anymovie Player`;
+        }
+
+        function loadRelatedMovies(currentMovie) {
+            const relatedMovies = allMovies.filter(movie => 
+                movie.id !== currentMovie.id && 
+                (movie.category === currentMovie.category || 
+                 movie.genre.some(g => currentMovie.genre.includes(g)))
+            ).slice(0, 6);
+            
+            const relatedContainer = document.getElementById('relatedMovies');
+            relatedContainer.innerHTML = relatedMovies.map(movie => `
+                <div class="related-movie" onclick="playRelatedMovie(${movie.id})">
+                    <img src="${movie.coverImage}" alt="${movie.title}" class="w-full h-40 object-cover rounded">
+                    <h4 class="text-white text-sm font-semibold mt-2">${movie.title}</h4>
+                    <p class="text-gray-400 text-xs">${movie.year}</p>
+                </div>
+            `).join('');
+        }
+
+        function setupPlayerControls() {
+            // Play/Pause button
+            document.getElementById('playPauseBtn').addEventListener('click', togglePlayPause);
+            
+            // Volume button
+            document.getElementById('volumeBtn').addEventListener('click', toggleVolume);
+            
+            // Fullscreen button
+            document.getElementById('fullscreenBtn').addEventListener('click', toggleFullscreen);
+            
+            // Info toggle button
+            document.getElementById('infoToggle').addEventListener('click', toggleInfoPanel);
+            
+            // Download button
+            document.getElementById('downloadMovieBtn').addEventListener('click', downloadCurrentMovie);
+            
+            // Progress bar click
+            document.getElementById('progressBar').addEventListener('click', seekVideo);
+            
+            // Keyboard controls
+            document.addEventListener('keydown', handleKeyboard);
+        }
+
+        function togglePlayPause() {
+            const playPauseIcon = document.getElementById('playPauseIcon');
+            const videoIframe = document.getElementById('videoIframe');
+            
+            if (isPlaying) {
+                // Pause video (send pause command to iframe if supported)
+                playPauseIcon.textContent = '▶';
+                isPlaying = false;
+            } else {
+                // Play video
+                playPauseIcon.textContent = '⏸';
+                isPlaying = true;
+            }
+        }
+
+        function toggleVolume() {
+            const volumeIcon = document.getElementById('volumeIcon');
+            
+            if (isMuted) {
+                volumeIcon.textContent = '🔊';
+                isMuted = false;
+            } else {
+                volumeIcon.textContent = '🔇';
+                isMuted = true;
+            }
+        }
+
+        function toggleFullscreen() {
+            const videoContainer = document.querySelector('.video-container');
+            
+            if (!document.fullscreenElement) {
+                videoContainer.requestFullscreen().catch(err => {
+                    console.log('Error attempting to enable fullscreen:', err);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        function toggleInfoPanel() {
+            const panel = document.getElementById('movieInfoPanel');
+            panel.classList.toggle('active');
+        }
+
+        function seekVideo(e) {
+            const progressBar = document.getElementById('progressBar');
+            const progressFill = document.getElementById('progressFill');
+            const rect = progressBar.getBoundingClientRect();
+            const clickX = e.clientX - rect.left;
+            const percentage = (clickX / rect.width) * 100;
+            
+            progressFill.style.width = percentage + '%';
+            
+            // Here you would normally seek the video
+            // For embedded videos, this would require postMessage API
+        }
+
+        function handleKeyboard(e) {
+            switch(e.key) {
+                case ' ':
+                    e.preventDefault();
+                    togglePlayPause();
+                    break;
+                case 'f':
+                case 'F':
+                    toggleFullscreen();
+                    break;
+                case 'm':
+                case 'M':
+                    toggleVolume();
+                    break;
+                case 'Escape':
+                    if (document.fullscreenElement) {
+                        document.exitFullscreen();
+                    }
+                    break;
+            }
+        }
+
+        function playRelatedMovie(movieId) {
+            const movie = allMovies.find(m => m.id === movieId);
+            if (movie) {
+                currentMovie = movie;
+                localStorage.setItem('current_movie', JSON.stringify(movie));
+                loadMovie(movie);
+                
+                // Reset player state
+                isPlaying = false;
+                togglePlayPause();
+                
+                // Hide info panel
+                document.getElementById('movieInfoPanel').classList.remove('active');
+            }
+        }
+        
+        function downloadCurrentMovie() {
+            if (currentMovie && currentMovie.downloadUrl) {
+                window.open(currentMovie.downloadUrl, '_blank');
+                showNotification('Download started!');
+            } else {
+                showNotification('Download not available for this movie');
+            }
+        }
+
+        function showLoading() {
+            document.getElementById('loadingSpinner').style.display = 'block';
+            document.getElementById('errorMessage').style.display = 'none';
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingSpinner').style.display = 'none';
+        }
+
+        function showError() {
+            document.getElementById('loadingSpinner').style.display = 'none';
+            document.getElementById('errorMessage').style.display = 'block';
+        }
+
+        function goHome() {
+            window.location.href = 'index.html';
+        }
+        
+        function showNotification(message) {
+            const notification = document.createElement('div');
+            notification.className = 'fixed top-20 right-4 bg-blue-600 text-white px-4 py-2 rounded-lg z-50 transform translate-x-full transition-transform duration-300';
+            notification.textContent = message;
+            
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.classList.remove('translate-x-full');
+            }, 100);
+            
+            setTimeout(() => {
+                notification.classList.add('translate-x-full');
+                setTimeout(() => {
+                    document.body.removeChild(notification);
+                }, 300);
+            }, 3000);
+        }
+
+        // Handle iframe messages (if the embedded video sends any)
+        window.addEventListener('message', function(e) {
+            // Handle messages from the embedded video player
+            if (e.origin.includes('dintezuvio.com')) {
+                // Process video player messages here
+                console.log('Received message from video player:', e.data);
+            }
+        });
+
+        // Handle page visibility change
+        document.addEventListener('visibilitychange', function() {
+            if (document.hidden) {
+                // Page is hidden, pause video
+                if (isPlaying) {
+                    togglePlayPause();
+                }
+            }
+        });
+
+        console.log('Anymovie Player initialized successfully!');
+    </script>
+</body>
+</html>
